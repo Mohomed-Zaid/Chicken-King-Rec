@@ -1,0 +1,317 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AlertTriangle, ArrowDownWideNarrow, ArrowLeft, Inbox, LogOut, Plus, RefreshCw } from 'lucide-react';
+import SummaryCards from '../components/SummaryCards.jsx';
+import SearchAndFilters from '../components/SearchAndFilters.jsx';
+import ReceivablesTable from '../components/ReceivablesTable.jsx';
+import CustomerDebtCard from '../components/CustomerDebtCard.jsx';
+import AddDebtForm from '../components/AddDebtForm.jsx';
+import ConfirmDialog from '../components/ConfirmDialog.jsx';
+import Modal from '../components/Modal.jsx';
+import Toast from '../components/Toast.jsx';
+import OfflineBanner from '../components/OfflineBanner.jsx';
+import { getDashboardStats, getReceivables, markReceivablePaid } from '../services/api.js';
+import { useDebouncedValue, useOnlineStatus } from '../hooks/hooks.js';
+import { formatLKR } from '../utils/format.js';
+
+export default function Dashboard({ user, subscription, onSubscriptionExpired, onUnauthorized, onBackToSuperAdmin, onLogout }) {
+  const online = useOnlineStatus();
+
+  const [stats, setStats] = useState();
+  const [records, setRecords] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
+
+  const [search, setSearch] = useState('');
+  const [status, setStatus] = useState('all');
+  const debouncedSearch = useDebouncedValue(search, 300);
+
+  const [addOpen, setAddOpen] = useState(false);
+  const [confirmRecord, setConfirmRecord] = useState(null);
+  const [payingId, setPayingId] = useState(null);
+  const [toast, setToast] = useState(null);
+
+  const abortRef = useRef(null);
+  const payLock = useRef(new Set()); // guards against double-taps before state updates
+
+  const showToast = useCallback((type, message) => setToast({ type, message, id: Date.now() }), []);
+  const dismissToast = useCallback(() => setToast(null), []);
+
+  /** Loads stats + records from the backend. Never falls back to cached/fake data. */
+  const loadData = useCallback(async () => {
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+    setLoading(true);
+    try {
+      const [s, list] = await Promise.all([
+        getDashboardStats(controller.signal),
+        getReceivables({ search: debouncedSearch, status }, controller.signal),
+      ]);
+      setStats(s);
+      setRecords(list);
+      setLoadError('');
+    } catch (err) {
+      if (err.name === 'AbortError') return;
+      if (err.status === 401) {
+        onUnauthorized?.();
+        return;
+      }
+      if (err.code === 'SUBSCRIPTION_EXPIRED') {
+        onSubscriptionExpired?.(err.data?.subscription);
+        return;
+      }
+      setLoadError(err.message);
+    } finally {
+      if (abortRef.current === controller) setLoading(false);
+    }
+  }, [debouncedSearch, status, onUnauthorized, onSubscriptionExpired]);
+
+  useEffect(() => {
+    loadData();
+  }, [loadData]);
+
+  // Auto-refresh when the connection returns or the app is brought back to the foreground.
+  useEffect(() => {
+    const onOnline = () => loadData();
+    const onVisible = () => document.visibilityState === 'visible' && navigator.onLine && loadData();
+    window.addEventListener('online', onOnline);
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      window.removeEventListener('online', onOnline);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [loadData]);
+
+  const handleSaved = (record) => {
+    setAddOpen(false);
+    showToast('success', `Saved ${formatLKR(record.amount)} debt for ${record.customer_name}.`);
+    loadData();
+  };
+
+  const confirmPay = async (paidAmount) => {
+    const record = confirmRecord;
+    if (!record || payLock.current.has(record.id)) return;
+    if (!online) {
+      showToast('error', 'You are offline. Payment was NOT recorded.');
+      return;
+    }
+    payLock.current.add(record.id);
+    setPayingId(record.id);
+    try {
+      const updated = await markReceivablePaid(record.id, paidAmount);
+      const paidNow = Number(paidAmount || record.amount);
+      if (updated.status === 'paid') {
+        showToast('success', `${formatLKR(paidNow)} from ${record.customer_name} recorded — debt marked as paid.`);
+      } else {
+        const rem = Math.max(0, Number(updated.amount) - Number(updated.paid_amount));
+        showToast('success', `${formatLKR(paidNow)} received from ${record.customer_name}. Remaining: ${formatLKR(rem)}.`);
+      }
+    } catch (err) {
+      if (err.status === 409) showToast('info', 'This debt was already marked as paid.');
+      else showToast('error', err.offline ? 'Cannot reach the server. Payment was NOT recorded.' : err.message);
+    } finally {
+      payLock.current.delete(record.id);
+      setPayingId(null);
+      setConfirmRecord(null);
+      loadData();
+    }
+  };
+
+  const customerNames = useMemo(
+    () => [...new Set(records.map((r) => r.customer_name))].sort((a, b) => a.localeCompare(b)).slice(0, 200),
+    [records],
+  );
+
+  const hasFilters = !!debouncedSearch.trim() || status !== 'all';
+
+  return (
+    <div className="min-h-dvh">
+      {/* Header */}
+      <header className="pt-safe sticky top-0 z-30 bg-navy-900 text-white shadow-md">
+        <div className="mx-auto flex max-w-6xl items-center gap-3.5 px-4 py-3 sm:px-6 sm:py-3.5">
+          <img
+            src="/icons/chicken-king%20logo.jpeg"
+            alt="Chicken King"
+            className="h-11 w-11 rounded-xl bg-white object-cover p-0.5 shadow-sm ring-1 ring-white/20"
+          />
+          <div className="min-w-0 flex-1">
+            <h1 className="truncate text-base font-bold leading-tight sm:text-lg">Chicken Shop Receivables</h1>
+            <p className="truncate text-xs text-navy-100/75 sm:text-sm">Chicken King · Customer debts &amp; payments</p>
+          </div>
+          <button
+            type="button"
+            onClick={loadData}
+            disabled={loading}
+            className="grid h-10 w-10 place-items-center rounded-xl text-white/90 transition hover:bg-white/10 disabled:opacity-60"
+            aria-label="Refresh"
+            title="Refresh"
+          >
+            <RefreshCw className={`h-5 w-5 ${loading ? 'animate-spin' : ''}`} />
+          </button>
+          <button
+            type="button"
+            onClick={() => setAddOpen(true)}
+            className="hidden h-10 items-center gap-2 rounded-xl bg-orange-500 px-4 text-sm font-semibold text-white shadow-lg shadow-orange-950/30 transition hover:bg-orange-600 active:scale-[0.98] md:inline-flex"
+          >
+            <Plus className="h-4.5 w-4.5" /> Add Debt
+          </button>
+          {onBackToSuperAdmin && (
+            <button
+              type="button"
+              onClick={onBackToSuperAdmin}
+              className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-white/10 px-3 text-sm font-semibold text-white hover:bg-white/20"
+              title="Back to Subscription Manager"
+            >
+              <ArrowLeft className="h-4 w-4" />
+              <span className="hidden sm:inline">Subscription</span>
+            </button>
+          )}
+          {onLogout && (
+            <button
+              type="button"
+              onClick={onLogout}
+              className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-white/10 px-3 text-sm font-semibold text-white hover:bg-white/20"
+              aria-label="Sign out"
+              title={`Sign out (${user?.username || 'user'})`}
+            >
+              <LogOut className="h-4 w-4" />
+              <span className="hidden sm:inline">Sign Out</span>
+            </button>
+          )}
+        </div>
+      </header>
+
+      {subscription?.effective_status === 'active' && subscription.days_remaining <= 5 && (
+        <div role="status" className="border-b border-amber-200 bg-amber-50 text-amber-900">
+          <div className="mx-auto max-w-6xl px-4 py-2 text-center text-xs font-medium sm:px-6 sm:text-sm">
+            Subscription notice: {subscription.days_remaining}{' '}
+            {subscription.days_remaining === 1 ? 'day' : 'days'} remaining. Contact Super Admin to renew.
+          </div>
+        </div>
+      )}
+
+      <OfflineBanner online={online} onRetry={loadData} />
+
+      <main className="mx-auto max-w-6xl space-y-6 px-4 pb-32 pt-6 sm:px-6 md:pb-12">
+        <SummaryCards stats={stats} loading={loading} />
+
+        {/* Prominent Add Debt for phones/tablets (also available as floating button) */}
+        <button
+          type="button"
+          onClick={() => setAddOpen(true)}
+          className="flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-orange-500 text-lg font-semibold text-white shadow-lg shadow-orange-500/30 transition active:scale-[0.99] md:hidden"
+        >
+          <Plus className="h-6 w-6" /> Add Debt
+        </button>
+
+        <section
+          aria-labelledby="receivables-heading"
+          className="space-y-4 md:overflow-hidden md:rounded-2xl md:border md:border-slate-200/80 md:bg-white md:shadow-xs md:space-y-0"
+        >
+          <div className="space-y-4 md:p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 id="receivables-heading" className="text-lg font-bold text-navy-900 sm:text-xl">
+                  Customer Debts
+                </h2>
+                <p className="mt-0.5 flex items-center gap-1.5 text-xs font-medium text-slate-500 sm:text-sm">
+                  <ArrowDownWideNarrow className="h-4 w-4" aria-hidden="true" />
+                  Newest first · {records.length} {records.length === 1 ? 'record' : 'records'}
+                </p>
+              </div>
+            </div>
+
+            <SearchAndFilters search={search} onSearchChange={setSearch} status={status} onStatusChange={setStatus} />
+          </div>
+
+          {loadError && (
+            <div role="alert" className="flex items-start gap-3 rounded-2xl border border-red-200 bg-red-50 p-4 text-red-700 md:mx-5 md:mb-5">
+              <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0" />
+              <div className="flex-1 text-sm">
+                <p className="font-semibold">Could not load the latest records.</p>
+                <p className="mt-0.5">{loadError}</p>
+              </div>
+              <button
+                type="button"
+                onClick={loadData}
+                className="shrink-0 rounded-lg bg-white px-3 py-2 text-sm font-semibold text-red-700 shadow-sm ring-1 ring-red-200 hover:bg-red-50"
+              >
+                Try again
+              </button>
+            </div>
+          )}
+
+          {loading && !records.length && !loadError ? (
+            <ul className="space-y-3 md:px-5 md:pb-5" aria-hidden="true">
+              {[0, 1, 2].map((i) => (
+                <li key={i} className="h-24 animate-pulse rounded-2xl bg-white shadow-sm md:bg-slate-100 md:shadow-none" />
+              ))}
+            </ul>
+          ) : !records.length && !loadError ? (
+            <div className="rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-12 text-center md:rounded-none md:border-x-0 md:border-b-0 md:border-t md:border-slate-200/80">
+              <Inbox className="mx-auto h-10 w-10 text-slate-300" />
+              <p className="mt-3 font-semibold text-navy-900">
+                {hasFilters ? 'No matching records' : 'No debts recorded yet'}
+              </p>
+              <p className="mt-1 text-sm text-slate-500">
+                {hasFilters ? 'Try a different name, phone number or filter.' : 'Tap "Add Debt" to record a customer debt.'}
+              </p>
+            </div>
+          ) : (
+            <div className={loading ? 'opacity-60 transition-opacity' : 'transition-opacity'}>
+              {/* Mobile cards */}
+              <ul className="space-y-3 md:hidden">
+                {records.map((r) => (
+                  <CustomerDebtCard
+                    key={r.id}
+                    record={r}
+                    paying={payingId === r.id}
+                    disabled={!online || !!payingId}
+                    onMarkPaid={setConfirmRecord}
+                  />
+                ))}
+              </ul>
+              {/* Desktop table */}
+              <div className="hidden md:block">
+                <ReceivablesTable
+                  records={records}
+                  payingId={payingId}
+                  disabled={!online || !!payingId}
+                  onMarkPaid={setConfirmRecord}
+                />
+              </div>
+            </div>
+          )}
+        </section>
+      </main>
+
+      {/* Floating Add Debt button for phones */}
+      <button
+        type="button"
+        onClick={() => setAddOpen(true)}
+        className="bottom-safe fixed right-5 z-20 flex h-14 items-center gap-2 rounded-full bg-orange-500 px-6 font-semibold text-white shadow-xl shadow-orange-600/40 transition active:scale-95 md:hidden"
+        aria-label="Add Debt"
+      >
+        <Plus className="h-6 w-6" /> Add Debt
+      </button>
+
+      <Modal open={addOpen} onClose={() => setAddOpen(false)} title="Add Customer Debt" labelledBy="add-debt-title">
+        <AddDebtForm
+          online={online}
+          customerNames={customerNames}
+          onSaved={handleSaved}
+          onCancel={() => setAddOpen(false)}
+        />
+      </Modal>
+
+      <ConfirmDialog
+        record={confirmRecord}
+        busy={!!payingId}
+        onConfirm={confirmPay}
+        onCancel={() => setConfirmRecord(null)}
+      />
+
+      <Toast key={toast?.id} toast={toast} onDismiss={dismissToast} />
+    </div>
+  );
+}
