@@ -35,7 +35,8 @@ export default function ReceiptDialog({ receipt, onClose }) {
               <h2 id="receipt-title" className="text-base font-extrabold tracking-wide text-slate-950">
                 CHICKEN KING
               </h2>
-              <p className="text-xs text-slate-600">Customer Receivables Receipt</p>
+              <p className="text-[11px] text-slate-600">No:15, Station Road, Gelioya.</p>
+              <p className="text-[11px] text-slate-600">0775040808 | 0755552222</p>
             </div>
 
             <div className="my-3 border-t border-dashed border-slate-400" />

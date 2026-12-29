@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
 import { CalendarDays, Loader2, Phone, Save, User, Banknote, WifiOff } from 'lucide-react';
 import { createReceivable } from '../services/api.js';
-import { formatDate } from '../utils/format.js';
+import { formatAmountInput, formatDate, stripCommas } from '../utils/format.js';
 
 const EMPTY = { customer_name: '', phone: '', amount: '' };
 const PHONE_RE = /^\+?[0-9\s\-()]{7,20}$/;
@@ -16,7 +16,7 @@ function validate(form) {
   const phone = form.phone.trim();
   if (phone && !PHONE_RE.test(phone)) errors.phone = 'Enter a valid phone number.';
 
-  const amount = form.amount.trim();
+  const amount = stripCommas(form.amount);
   if (!amount) errors.amount = 'Please enter the debt amount.';
   else if (!AMOUNT_RE.test(amount)) errors.amount = 'Enter a valid amount (e.g. 1500 or 1500.50).';
   else if (Number(amount) <= 0) errors.amount = 'Amount must be more than zero.';
@@ -33,7 +33,7 @@ export default function AddDebtForm({ online, customerNames = [], onSaved, onCan
 
   const update = (field) => (e) => {
     let { value } = e.target;
-    if (field === 'amount') value = value.replace(/,/g, '').replace(/[^\d.]/g, '');
+    if (field === 'amount') value = formatAmountInput(value);
     setForm((f) => ({ ...f, [field]: value }));
     if (errors[field]) setErrors((er) => ({ ...er, [field]: undefined }));
     if (formError) setFormError('');
@@ -58,7 +58,7 @@ export default function AddDebtForm({ online, customerNames = [], onSaved, onCan
       const record = await createReceivable({
         customer_name: form.customer_name.trim(),
         phone: form.phone.trim() || null,
-        amount: form.amount.trim(),
+        amount: stripCommas(form.amount),
       });
       setForm(EMPTY);
       setErrors({});

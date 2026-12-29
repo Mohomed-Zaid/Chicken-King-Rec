@@ -282,3 +282,85 @@ test('auth and super admin subscription management', async () => {
 
   assert.equal((await api('/receivables')).status, 200);
 });
+
+test('deletes a single debt record', async () => {
+  const created = await api('/receivables', {
+    method: 'POST',
+    body: { customer_name: 'Temp Delete', amount: '250' },
+  });
+  assert.equal(created.status, 201);
+
+  const del = await api(`/receivables/${created.body.data.id}`, { method: 'DELETE' });
+  assert.equal(del.status, 200);
+  assert.equal(del.body.data.id, created.body.data.id);
+
+  assert.equal((await api(`/receivables/${created.body.data.id}`, { method: 'DELETE' })).status, 404);
+  assert.equal((await api('/receivables/not-a-uuid', { method: 'DELETE' })).status, 400);
+});
+
+test('merges credit bill into existing unpaid customer record when merge is true', async () => {
+  const first = await api('/receivables', {
+    method: 'POST',
+    body: { customer_name: 'Riyas', amount: '1500', merge: true },
+  });
+  assert.equal(first.status, 201);
+
+  const second = await api('/receivables', {
+    method: 'POST',
+    body: { customer_name: 'riyas', phone: '0771112222', amount: '2000', merge: true },
+  });
+  assert.equal(second.status, 200);
+  assert.equal(second.body.data.id, first.body.data.id);
+  assert.equal(second.body.data.amount, 3500);
+  assert.equal(second.body.data.phone, '0771112222');
+
+  await api(`/receivables/${first.body.data.id}`, { method: 'DELETE' });
+});
+
+test('saves, lists, filters, and deletes invoice history', async () => {
+  const inv1 = await api('/invoices', {
+    method: 'POST',
+    body: {
+      bill_no: 'INV-100001',
+      payment_mode: 'cash',
+      customer_name: 'Walk-in Customer',
+      items: [{ description: 'Chicken', qty: 1.5, price: 2400, unit: 'kg' }],
+      sub_total: 2400,
+      discount: 0,
+      grand_total: 2400,
+      cash_paid: 2500,
+      credit_amount: 0,
+      previous_due: 0,
+    },
+  });
+  assert.equal(inv1.status, 201);
+
+  const inv2 = await api('/invoices', {
+    method: 'POST',
+    body: {
+      bill_no: 'INV-100002',
+      payment_mode: 'credit',
+      customer_name: 'Riyas',
+      phone: '0771234567',
+      items: [{ description: 'Egg Large', qty: 12, price: 600, unit: 'qty' }],
+      sub_total: 600,
+      discount: 0,
+      grand_total: 600,
+      cash_paid: 0,
+      credit_amount: 600,
+      previous_due: 0,
+    },
+  });
+  assert.equal(inv2.status, 201);
+
+  const all = await api('/invoices');
+  assert.equal(all.status, 200);
+  assert.equal(all.body.data.length, 2);
+
+  const creditOnly = await api('/invoices?mode=credit&search=riyas');
+  assert.equal(creditOnly.body.data.length, 1);
+  assert.equal(creditOnly.body.data[0].bill_no, 'INV-100002');
+
+  assert.equal((await api(`/invoices/${inv1.body.data.id}`, { method: 'DELETE' })).status, 200);
+  assert.equal((await api(`/invoices/${inv2.body.data.id}`, { method: 'DELETE' })).status, 200);
+});

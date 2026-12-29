@@ -52,13 +52,35 @@ router.get('/', async (req, res, next) => {
 
 /**
  * POST /api/receivables
- * Body: { customer_name, phone?, amount }
+ * Body: { customer_name, phone?, amount, merge? }
+ * When merge is true, adds the amount to the customer's latest unpaid record if one exists.
  */
 router.post('/', async (req, res, next) => {
   try {
     const { errors, value } = validateNewReceivable(req.body);
     if (errors) {
       throw new HttpError(400, 'Please correct the highlighted fields.', errors);
+    }
+
+    if (req.body?.merge === true) {
+      const merged = await query(
+        `UPDATE receivables
+            SET amount = amount + $2::numeric,
+                phone = COALESCE(phone, $3)
+          WHERE id = (
+            SELECT id
+              FROM receivables
+             WHERE status = 'unpaid'
+               AND LOWER(TRIM(customer_name)) = LOWER($1)
+             ORDER BY created_at DESC, id DESC
+             LIMIT 1
+          )
+          RETURNING ${COLUMNS}`,
+        [value.customer_name, value.amount, value.phone],
+      );
+      if (merged.rows.length) {
+        return res.status(200).json({ data: merged.rows[0] });
+      }
     }
 
     const { rows } = await query(
@@ -127,6 +149,27 @@ router.patch('/:id/pay', async (req, res, next) => {
     }
     const remaining = (Number(row.amount) - Number(row.paid_amount)).toFixed(2);
     throw new HttpError(400, `Payment cannot exceed the remaining balance of LKR ${remaining}.`);
+  } catch (err) {
+    next(err);
+  }
+});
+
+/**
+ * DELETE /api/receivables/:id
+ * Deletes a single debt record.
+ */
+router.delete('/:id', async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    if (!isUuid(id)) {
+      throw new HttpError(400, 'Invalid record id.');
+    }
+
+    const { rows } = await query(`DELETE FROM receivables WHERE id = $1 RETURNING ${COLUMNS}`, [id]);
+    if (!rows.length) {
+      throw new HttpError(404, 'Debt record not found.');
+    }
+    res.json({ data: rows[0] });
   } catch (err) {
     next(err);
   }

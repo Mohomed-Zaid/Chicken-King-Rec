@@ -3,6 +3,7 @@ import cors from 'cors';
 import helmet from 'helmet';
 import receivablesRouter from './routes/receivables.js';
 import dashboardRouter from './routes/dashboard.js';
+import invoicesRouter from './routes/invoices.js';
 import authRouter from './routes/auth.js';
 import subscriptionRouter from './routes/subscription.js';
 import { pool } from './config/database.js';
@@ -36,7 +37,7 @@ app.use(
       }
       return callback(new Error('Not allowed by CORS'));
     },
-    methods: ['GET', 'POST', 'PATCH', 'OPTIONS'],
+    methods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Authorization'],
     maxAge: 86400,
   }),
@@ -62,6 +63,7 @@ app.use('/api/auth', authRouter);
 app.use('/api/subscription', subscriptionRouter);
 app.use('/api/receivables', requireAuth, requireActiveSubscription, receivablesRouter);
 app.use('/api/dashboard', requireAuth, requireActiveSubscription, dashboardRouter);
+app.use('/api/invoices', requireAuth, requireActiveSubscription, invoicesRouter);
 
 app.use(notFoundHandler);
 app.use(errorHandler);

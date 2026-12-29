@@ -1,9 +1,9 @@
-import { CalendarDays, Phone } from 'lucide-react';
+import { CalendarDays, Download, Phone, Trash2 } from 'lucide-react';
 import { formatDate, formatDateTime, formatLKR } from '../utils/format.js';
 import { PayAction, StatusBadge } from './StatusParts.jsx';
 
 /** Mobile card representation of a single debt record. */
-export default function CustomerDebtCard({ record, paying, disabled, onMarkPaid }) {
+export default function CustomerDebtCard({ record, paying, disabled, onMarkPaid, onDelete, onDownloadPdf }) {
   const paid = record.status === 'paid';
   const paidAmt = Number(record.paid_amount || 0);
   const remaining = Math.max(0, Number(record.amount) - paidAmt);
@@ -26,7 +26,7 @@ export default function CustomerDebtCard({ record, paying, disabled, onMarkPaid 
         <StatusBadge status={record.status} />
       </div>
 
-      <div className="mt-3 flex items-end justify-between gap-3">
+      <div className="mt-3">
         <div className="min-w-0">
           <p className={`tabular text-xl font-bold ${paid ? 'text-slate-500' : 'text-red-600'}`}>
             {paid ? formatLKR(0) : formatLKR(remaining)}
@@ -45,15 +45,36 @@ export default function CustomerDebtCard({ record, paying, disabled, onMarkPaid 
           </p>
           {paid && <p className="mt-0.5 text-xs text-green-700">Paid {formatDateTime(record.paid_at)}</p>}
         </div>
-        {!paid && (
-          <PayAction
-            record={record}
-            paying={paying}
+        <div className="mt-3 flex items-center gap-2 border-t border-slate-100 pt-3">
+          <button
+            type="button"
+            onClick={() => onDownloadPdf(record)}
+            className="grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-slate-200 text-navy-700 transition hover:border-navy-300 hover:bg-navy-50"
+            aria-label={`Download PDF for ${record.customer_name}`}
+            title="Download PDF"
+          >
+            <Download className="h-5 w-5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => onDelete(record)}
             disabled={disabled}
-            onMarkPaid={onMarkPaid}
-            className="h-12 shrink-0 px-5 text-base"
-          />
-        )}
+            className="grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-slate-200 text-slate-400 transition hover:border-red-200 hover:bg-red-50 hover:text-red-600 disabled:opacity-50"
+            aria-label={`Delete debt for ${record.customer_name}`}
+            title="Delete"
+          >
+            <Trash2 className="h-5 w-5" />
+          </button>
+          {!paid && (
+            <PayAction
+              record={record}
+              paying={paying}
+              disabled={disabled}
+              onMarkPaid={onMarkPaid}
+              className="h-11 flex-1 px-5 text-base"
+            />
+          )}
+        </div>
       </div>
     </li>
   );

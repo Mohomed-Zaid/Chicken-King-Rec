@@ -102,8 +102,8 @@ export function getReceivables({ search = '', status = 'all' } = {}, signal) {
   return request(`/receivables${qs ? `?${qs}` : ''}`, { signal });
 }
 
-export function createReceivable({ customer_name, phone, amount }) {
-  return request('/receivables', { method: 'POST', body: { customer_name, phone, amount } });
+export function createReceivable({ customer_name, phone, amount, merge = false }) {
+  return request('/receivables', { method: 'POST', body: { customer_name, phone, amount, merge } });
 }
 
 export function markReceivablePaid(id, amount) {
@@ -113,6 +113,26 @@ export function markReceivablePaid(id, amount) {
   });
 }
 
+export function deleteReceivable(id) {
+  return request(`/receivables/${encodeURIComponent(id)}`, { method: 'DELETE' });
+}
+
 export function getDashboardStats(signal) {
   return request('/dashboard/stats', { signal });
+}
+
+export function getInvoices({ search = '', mode = 'all' } = {}, signal) {
+  const params = new URLSearchParams();
+  if (search.trim()) params.set('search', search.trim());
+  if (mode && mode !== 'all') params.set('mode', mode);
+  const qs = params.toString();
+  return request(`/invoices${qs ? `?${qs}` : ''}`, { signal });
+}
+
+export function createInvoice(payload) {
+  return request('/invoices', { method: 'POST', body: payload });
+}
+
+export function deleteInvoice(id) {
+  return request(`/invoices/${encodeURIComponent(id)}`, { method: 'DELETE' });
 }

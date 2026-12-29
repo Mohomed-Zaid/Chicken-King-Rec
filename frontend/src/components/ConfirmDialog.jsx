@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Banknote, CheckCircle2, Loader2 } from 'lucide-react';
 import Modal from './Modal.jsx';
-import { formatDate, formatLKR } from '../utils/format.js';
+import { formatAmountInput, formatDate, formatLKR, stripCommas } from '../utils/format.js';
 
 const AMOUNT_RE = /^\d{1,10}(\.\d{1,2})?$/;
 
@@ -16,26 +16,26 @@ export default function ConfirmDialog({ record, busy, onConfirm, onCancel }) {
   useEffect(() => {
     if (record) {
       const rem = Math.max(0, Math.round((Number(record.amount) - Number(record.paid_amount || 0)) * 100) / 100);
-      setAmount(rem.toFixed(2));
+      setAmount(formatAmountInput(rem.toFixed(2)));
       setError('');
     }
   }, [record]);
 
-  const parsed = AMOUNT_RE.test(amount.trim()) ? Number(amount.trim()) : NaN;
+  const rawAmount = stripCommas(amount);
+  const parsed = AMOUNT_RE.test(rawAmount) ? Number(rawAmount) : NaN;
   const isValid = Number.isFinite(parsed) && parsed > 0 && parsed <= remaining;
   const afterPayment = isValid ? Math.max(0, Math.round((remaining - parsed) * 100) / 100) : remaining;
   const isFullPayment = isValid && afterPayment === 0;
 
   const handleChange = (e) => {
-    const cleaned = e.target.value.replace(/,/g, '').replace(/[^\d.]/g, '');
-    setAmount(cleaned);
+    setAmount(formatAmountInput(e.target.value));
     if (error) setError('');
   };
 
   const handleSubmit = (e) => {
     e.preventDefault();
     if (busy || !record) return;
-    const raw = amount.trim();
+    const raw = stripCommas(amount);
     if (!raw || !AMOUNT_RE.test(raw)) {
       setError('Enter a valid amount (e.g. 500 or 1500.50).');
       return;
@@ -98,11 +98,11 @@ export default function ConfirmDialog({ record, busy, onConfirm, onCancel }) {
               <label htmlFor="pay-amount" className="text-sm font-semibold text-navy-800">
                 How much to pay? (LKR)
               </label>
-              {amount !== remaining.toFixed(2) && (
+              {rawAmount !== remaining.toFixed(2) && (
                 <button
                   type="button"
                   onClick={() => {
-                    setAmount(remaining.toFixed(2));
+                    setAmount(formatAmountInput(remaining.toFixed(2)));
                     setError('');
                   }}
                   className="text-xs font-semibold text-navy-600 hover:text-navy-900"

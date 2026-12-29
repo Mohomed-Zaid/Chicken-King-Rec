@@ -24,8 +24,8 @@ export function downloadReceiptPdf({ record, paidNow, paidAt, cashier }) {
   const remaining = Math.max(0, Math.round((totalDebt - totalPaid) * 100) / 100);
   const isPaidFull = remaining === 0;
 
-  // 80mm thermal receipt width (80mm x 145mm)
-  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: [80, 145] });
+  // 80mm thermal receipt width (80mm x 155mm)
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: [80, 155] });
   const left = 5;
   const right = 75;
   const center = 40;
@@ -60,14 +60,18 @@ export function downloadReceiptPdf({ record, paidNow, paidAt, cashier }) {
   // Header
   doc.setTextColor(15, 23, 42);
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(13);
+  doc.setFontSize(12);
   doc.text('CHICKEN KING', center, y, { align: 'center' });
-  y += 4.5;
+  y += 4.2;
 
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(8.5);
-  doc.text('Customer Receivables Receipt', center, y, { align: 'center' });
-  y += 5;
+  doc.setFontSize(8);
+  doc.text('No:15, Station Road,', center, y, { align: 'center' });
+  y += 3.8;
+  doc.text('Gelioya.', center, y, { align: 'center' });
+  y += 3.8;
+  doc.text('0775040808 | 0755552222', center, y, { align: 'center' });
+  y += 4.5;
 
   dashedLine();
 
