@@ -60,8 +60,8 @@ export default function SummaryCards({ stats, loading }) {
             {loading && value === undefined ? (
               <div className="mt-3 h-7 w-3/4 animate-pulse rounded-lg bg-slate-100" />
             ) : (
-              <p className={`tabular mt-2.5 break-words text-lg font-bold leading-tight sm:text-2xl ${tone}`}>
-                {money && <span className="mr-1 text-xs font-semibold opacity-75 sm:text-sm">LKR</span>}
+              <p className={`tabular mt-2 break-words text-base font-bold leading-tight sm:mt-2.5 sm:text-2xl ${tone}`}>
+                {money && <span className="mr-1 text-[11px] font-semibold opacity-75 sm:text-sm">LKR</span>}
                 {formatted}
               </p>
             )}

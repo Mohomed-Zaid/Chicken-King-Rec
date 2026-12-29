@@ -20,6 +20,10 @@ before(async () => {
   process.env.DB_POOL_MAX = '1';
   process.env.CORS_ORIGIN = 'http://allowed.test';
   process.env.AUTH_SECRET = 'test-secret-key';
+  process.env.ADMIN_USERNAME = 'admin';
+  process.env.ADMIN_PASSWORD = 'admin123';
+  process.env.SUPER_ADMIN_USERNAME = 'superadmin';
+  process.env.SUPER_ADMIN_PASSWORD = 'superadmin123';
 
   const schema = await readFile(new URL('../../database/schema.sql', import.meta.url), 'utf8');
   ({ pool } = await import('../config/database.js'));

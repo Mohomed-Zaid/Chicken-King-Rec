@@ -152,7 +152,7 @@ export default function SuperAdminDashboard({
         </div>
       </header>
 
-      <main className="mx-auto max-w-4xl space-y-6 px-4 py-6 sm:px-6">
+      <main className="pb-safe mx-auto max-w-4xl space-y-5 px-4 py-5 sm:space-y-6 sm:px-6 sm:py-6">
         {/* Current Status Card */}
         <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs sm:p-6">
           <div className="flex flex-wrap items-start justify-between gap-3">

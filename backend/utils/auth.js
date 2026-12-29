@@ -24,13 +24,13 @@ export function authenticateUser(username, password) {
 
   const superUser = process.env.SUPER_ADMIN_USERNAME || 'superadmin';
   const superPass = process.env.SUPER_ADMIN_PASSWORD || 'superadmin123';
-  if (safeEqual(user, superUser) && safeEqual(pass, superPass)) {
+  if (safeEqual(user.toLowerCase(), superUser.toLowerCase()) && safeEqual(pass, superPass)) {
     return { username: superUser, role: 'super_admin' };
   }
 
   const adminUser = process.env.ADMIN_USERNAME || 'admin';
   const adminPass = process.env.ADMIN_PASSWORD || 'admin123';
-  if (safeEqual(user, adminUser) && safeEqual(pass, adminPass)) {
+  if (safeEqual(user.toLowerCase(), adminUser.toLowerCase()) && safeEqual(pass, adminPass)) {
     return { username: adminUser, role: 'admin' };
   }
 

@@ -44,7 +44,7 @@ export default defineConfig({
         skipWaiting: true,
         runtimeCaching: [],
       },
-      devOptions: { enabled: false },
+      devOptions: { enabled: true },
     }),
   ],
   server: {

@@ -25,3 +25,44 @@ export function useDebouncedValue(value, delay = 300) {
   }, [value, delay]);
   return debounced;
 }
+
+const checkStandalone = () =>
+  typeof window !== 'undefined' &&
+  (window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true);
+
+export function useInstallPrompt() {
+  const [promptEvent, setPromptEvent] = useState(null);
+  const [installed, setInstalled] = useState(checkStandalone);
+
+  useEffect(() => {
+    const onPrompt = (e) => {
+      e.preventDefault();
+      setPromptEvent(e);
+    };
+    const onInstalled = () => {
+      setPromptEvent(null);
+      setInstalled(true);
+    };
+
+    window.addEventListener('beforeinstallprompt', onPrompt);
+    window.addEventListener('appinstalled', onInstalled);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', onPrompt);
+      window.removeEventListener('appinstalled', onInstalled);
+    };
+  }, []);
+
+  const install = async () => {
+    if (!promptEvent) return 'unavailable';
+    await promptEvent.prompt();
+    const { outcome } = await promptEvent.userChoice;
+    if (outcome === 'accepted') {
+      setPromptEvent(null);
+      setInstalled(true);
+      return 'accepted';
+    }
+    return 'dismissed';
+  };
+
+  return { canInstall: !!promptEvent, isInstalled: installed, install };
+}

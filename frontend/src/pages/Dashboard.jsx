@@ -1,20 +1,24 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, ArrowDownWideNarrow, ArrowLeft, Inbox, LogOut, Plus, RefreshCw } from 'lucide-react';
+import { AlertTriangle, ArrowDownWideNarrow, ArrowLeft, CalendarClock, Download, Inbox, LogOut, Plus, RefreshCw } from 'lucide-react';
 import SummaryCards from '../components/SummaryCards.jsx';
 import SearchAndFilters from '../components/SearchAndFilters.jsx';
 import ReceivablesTable from '../components/ReceivablesTable.jsx';
 import CustomerDebtCard from '../components/CustomerDebtCard.jsx';
 import AddDebtForm from '../components/AddDebtForm.jsx';
 import ConfirmDialog from '../components/ConfirmDialog.jsx';
+import ReceiptDialog from '../components/ReceiptDialog.jsx';
+import InstallAppModal from '../components/InstallAppModal.jsx';
 import Modal from '../components/Modal.jsx';
 import Toast from '../components/Toast.jsx';
 import OfflineBanner from '../components/OfflineBanner.jsx';
 import { getDashboardStats, getReceivables, markReceivablePaid } from '../services/api.js';
-import { useDebouncedValue, useOnlineStatus } from '../hooks/hooks.js';
-import { formatLKR } from '../utils/format.js';
+import { useDebouncedValue, useInstallPrompt, useOnlineStatus } from '../hooks/hooks.js';
+import { formatDate, formatLKR } from '../utils/format.js';
 
 export default function Dashboard({ user, subscription, onSubscriptionExpired, onUnauthorized, onBackToSuperAdmin, onLogout }) {
   const online = useOnlineStatus();
+  const { isInstalled, install } = useInstallPrompt();
+  const [installHelpOpen, setInstallHelpOpen] = useState(false);
 
   const [stats, setStats] = useState();
   const [records, setRecords] = useState([]);
@@ -27,6 +31,7 @@ export default function Dashboard({ user, subscription, onSubscriptionExpired, o
 
   const [addOpen, setAddOpen] = useState(false);
   const [confirmRecord, setConfirmRecord] = useState(null);
+  const [receipt, setReceipt] = useState(null);
   const [payingId, setPayingId] = useState(null);
   const [toast, setToast] = useState(null);
 
@@ -106,6 +111,12 @@ export default function Dashboard({ user, subscription, onSubscriptionExpired, o
         const rem = Math.max(0, Number(updated.amount) - Number(updated.paid_amount));
         showToast('success', `${formatLKR(paidNow)} received from ${record.customer_name}. Remaining: ${formatLKR(rem)}.`);
       }
+      setReceipt({
+        record: updated,
+        paidNow,
+        paidAt: updated.paid_at || new Date().toISOString(),
+        cashier: user?.username,
+      });
     } catch (err) {
       if (err.status === 409) showToast('info', 'This debt was already marked as paid.');
       else showToast('error', err.offline ? 'Cannot reach the server. Payment was NOT recorded.' : err.message);
@@ -128,25 +139,55 @@ export default function Dashboard({ user, subscription, onSubscriptionExpired, o
     <div className="min-h-dvh">
       {/* Header */}
       <header className="pt-safe sticky top-0 z-30 bg-navy-900 text-white shadow-md">
-        <div className="mx-auto flex max-w-6xl items-center gap-3.5 px-4 py-3 sm:px-6 sm:py-3.5">
+        <div className="mx-auto flex max-w-6xl items-center gap-2 px-3 py-2.5 sm:gap-3.5 sm:px-6 sm:py-3.5">
           <img
             src="/icons/chicken-king%20logo.jpeg"
             alt="Chicken King"
-            className="h-11 w-11 rounded-xl bg-white object-cover p-0.5 shadow-sm ring-1 ring-white/20"
+            className="h-10 w-10 shrink-0 rounded-xl bg-white object-cover p-0.5 shadow-sm ring-1 ring-white/20 sm:h-11 sm:w-11"
           />
           <div className="min-w-0 flex-1">
-            <h1 className="truncate text-base font-bold leading-tight sm:text-lg">Chicken Shop Receivables</h1>
-            <p className="truncate text-xs text-navy-100/75 sm:text-sm">Chicken King · Customer debts &amp; payments</p>
+            <h1 className="truncate text-sm font-bold leading-tight sm:text-lg">Chicken Shop Receivables</h1>
+            <p className="truncate text-[11px] text-navy-100/75 sm:text-sm">
+              Chicken King · Debts &amp; payments
+            </p>
           </div>
+          {subscription?.effective_status === 'active' && (
+            <span
+              title={`Plan expires on ${formatDate(subscription.expires_at)}`}
+              className={`hidden items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold ring-1 sm:inline-flex ${
+                subscription.days_remaining <= 5
+                  ? 'bg-amber-500/20 text-amber-200 ring-amber-400/30'
+                  : 'bg-emerald-500/15 text-emerald-200 ring-emerald-400/30'
+              }`}
+            >
+              <CalendarClock className="h-3.5 w-3.5" aria-hidden="true" />
+              {subscription.days_remaining} {subscription.days_remaining === 1 ? 'day' : 'days'} left
+            </span>
+          )}
+          {!isInstalled && (
+            <button
+              type="button"
+              onClick={async () => {
+                const res = await install();
+                if (res === 'unavailable') setInstallHelpOpen(true);
+              }}
+              className="inline-flex h-9 w-9 shrink-0 items-center justify-center gap-1.5 rounded-xl bg-white/15 text-sm font-semibold text-white ring-1 ring-white/25 hover:bg-white/25 sm:h-10 sm:w-auto sm:px-3"
+              title="Install App"
+              aria-label="Install App"
+            >
+              <Download className="h-4 w-4" />
+              <span className="hidden sm:inline">Install App</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={loadData}
             disabled={loading}
-            className="grid h-10 w-10 place-items-center rounded-xl text-white/90 transition hover:bg-white/10 disabled:opacity-60"
+            className="grid h-9 w-9 shrink-0 place-items-center rounded-xl text-white/90 transition hover:bg-white/10 disabled:opacity-60 sm:h-10 sm:w-10"
             aria-label="Refresh"
             title="Refresh"
           >
-            <RefreshCw className={`h-5 w-5 ${loading ? 'animate-spin' : ''}`} />
+            <RefreshCw className={`h-4.5 w-4.5 sm:h-5 sm:w-5 ${loading ? 'animate-spin' : ''}`} />
           </button>
           <button
             type="button"
@@ -159,8 +200,9 @@ export default function Dashboard({ user, subscription, onSubscriptionExpired, o
             <button
               type="button"
               onClick={onBackToSuperAdmin}
-              className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-white/10 px-3 text-sm font-semibold text-white hover:bg-white/20"
+              className="inline-flex h-9 w-9 shrink-0 items-center justify-center gap-1.5 rounded-xl bg-white/10 text-sm font-semibold text-white hover:bg-white/20 sm:h-10 sm:w-auto sm:px-3"
               title="Back to Subscription Manager"
+              aria-label="Subscription Manager"
             >
               <ArrowLeft className="h-4 w-4" />
               <span className="hidden sm:inline">Subscription</span>
@@ -170,7 +212,7 @@ export default function Dashboard({ user, subscription, onSubscriptionExpired, o
             <button
               type="button"
               onClick={onLogout}
-              className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-white/10 px-3 text-sm font-semibold text-white hover:bg-white/20"
+              className="inline-flex h-9 w-9 shrink-0 items-center justify-center gap-1.5 rounded-xl bg-white/10 text-sm font-semibold text-white hover:bg-white/20 sm:h-10 sm:w-auto sm:px-3"
               aria-label="Sign out"
               title={`Sign out (${user?.username || 'user'})`}
             >
@@ -192,7 +234,33 @@ export default function Dashboard({ user, subscription, onSubscriptionExpired, o
 
       <OfflineBanner online={online} onRetry={loadData} />
 
-      <main className="mx-auto max-w-6xl space-y-6 px-4 pb-32 pt-6 sm:px-6 md:pb-12">
+      <main className="mx-auto max-w-6xl space-y-4 px-3.5 pb-28 pt-4 sm:space-y-6 sm:px-6 sm:pt-6 md:pb-12">
+        {subscription?.effective_status === 'active' && (
+          <div
+            className={`flex flex-wrap items-center justify-between gap-1.5 rounded-2xl border px-3.5 py-2.5 text-xs shadow-2xs sm:px-4 sm:py-3 sm:text-sm ${
+              subscription.days_remaining <= 5
+                ? 'border-amber-200 bg-amber-50 text-amber-900'
+                : 'border-emerald-200/80 bg-emerald-50/70 text-emerald-950'
+            }`}
+          >
+            <div className="flex items-center gap-2 font-semibold">
+              <CalendarClock
+                className={`h-4.5 w-4.5 shrink-0 ${
+                  subscription.days_remaining <= 5 ? 'text-amber-600' : 'text-emerald-600'
+                }`}
+                aria-hidden="true"
+              />
+              <span>
+                {subscription.days_remaining}{' '}
+                {subscription.days_remaining === 1 ? 'day' : 'days'} left to expire
+              </span>
+            </div>
+            <span className="text-xs font-medium opacity-80 sm:text-sm">
+              Expires on {formatDate(subscription.expires_at)}
+            </span>
+          </div>
+        )}
+
         <SummaryCards stats={stats} loading={loading} />
 
         {/* Prominent Add Debt for phones/tablets (also available as floating button) */}
@@ -310,6 +378,10 @@ export default function Dashboard({ user, subscription, onSubscriptionExpired, o
         onConfirm={confirmPay}
         onCancel={() => setConfirmRecord(null)}
       />
+
+      <ReceiptDialog receipt={receipt} onClose={() => setReceipt(null)} />
+
+      <InstallAppModal open={installHelpOpen} onClose={() => setInstallHelpOpen(false)} />
 
       <Toast key={toast?.id} toast={toast} onDismiss={dismissToast} />
     </div>

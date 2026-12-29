@@ -1,10 +1,13 @@
 import { useState } from 'react';
-import { Eye, EyeOff, Loader2, Lock, LogIn, User, WifiOff } from 'lucide-react';
+import { Download, Eye, EyeOff, Loader2, Lock, LogIn, User, WifiOff } from 'lucide-react';
 import { login, setStoredToken } from '../services/api.js';
-import { useOnlineStatus } from '../hooks/hooks.js';
+import { useInstallPrompt, useOnlineStatus } from '../hooks/hooks.js';
+import InstallAppModal from '../components/InstallAppModal.jsx';
 
 export default function LoginPage({ onSuccess }) {
   const online = useOnlineStatus();
+  const { isInstalled, install } = useInstallPrompt();
+  const [installHelpOpen, setInstallHelpOpen] = useState(false);
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [showPass, setShowPass] = useState(false);
@@ -66,17 +69,18 @@ export default function LoginPage({ onSuccess }) {
           <form onSubmit={handleSubmit} noValidate className="mt-6 space-y-4">
             <div>
               <label htmlFor="login-username" className="mb-1.5 block text-sm font-semibold text-navy-800">
-                Username
+                Email / Username
               </label>
               <div className="relative">
                 <User className="pointer-events-none absolute left-3.5 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-400" />
                 <input
                   id="login-username"
                   type="text"
+                  inputMode="email"
                   autoComplete="username"
                   autoCapitalize="none"
                   autoFocus
-                  placeholder="Enter username"
+                  placeholder="Enter email or username"
                   value={username}
                   onChange={(e) => {
                     setUsername(e.target.value);
@@ -125,8 +129,23 @@ export default function LoginPage({ onSuccess }) {
               {submitting ? 'Signing in…' : 'Sign In'}
             </button>
           </form>
+
+          {!isInstalled && (
+            <button
+              type="button"
+              onClick={async () => {
+                const res = await install();
+                if (res === 'unavailable') setInstallHelpOpen(true);
+              }}
+              className="mt-4 flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-slate-300 bg-slate-50 text-sm font-semibold text-navy-800 transition hover:bg-slate-100"
+            >
+              <Download className="h-4 w-4" />
+              Install App
+            </button>
+          )}
         </div>
       </div>
+      <InstallAppModal open={installHelpOpen} onClose={() => setInstallHelpOpen(false)} />
     </div>
   );
 }
