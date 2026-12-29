@@ -1,6 +1,7 @@
 {
   "name": "chicken-shop-receivables",
   "private": true,
+  "type": "module",
   "scripts": {
     "build": "npm --prefix frontend run build",
     "test": "npm --prefix backend test",
