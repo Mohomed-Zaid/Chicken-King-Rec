@@ -9,10 +9,17 @@ import { pool } from './config/database.js';
 import { requireActiveSubscription, requireAuth } from './utils/auth.js';
 import { errorHandler, notFoundHandler } from './utils/errors.js';
 
-const allowedOrigins = (process.env.CORS_ORIGIN || 'http://localhost:5173,http://localhost:4173')
-  .split(',')
-  .map((o) => o.trim().replace(/\/$/, ''))
-  .filter(Boolean);
+const vercelOrigins = [
+  process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : '',
+  process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : '',
+];
+
+const allowedOrigins = [
+  ...(process.env.CORS_ORIGIN || 'http://localhost:5173,http://localhost:4173')
+    .split(',')
+    .map((o) => o.trim().replace(/\/$/, '')),
+  ...vercelOrigins,
+].filter(Boolean);
 
 export const app = express();
 
@@ -58,3 +65,5 @@ app.use('/api/dashboard', requireAuth, requireActiveSubscription, dashboardRoute
 
 app.use(notFoundHandler);
 app.use(errorHandler);
+
+export default app;
